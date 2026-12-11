@@ -113,6 +113,8 @@ public:
 	const JGeometry::TVec3<f32>& getUnk124() const { return unk124; }
 	s16 getUnk258() const { return unk258; }
 	f32 getUnk270() const { return unk270; }
+	int isMode(int mode) const { return mMode == mode; }
+
 	bool isThing() const
 	{
 		return isTalkCameraSpecifyMode(mMode) && !isNowInbetween() ? true
@@ -123,7 +125,7 @@ public:
 		return isLButtonCameraSpecifyMode(mMode) && !isNowInbetween() ? true
 		                                                              : false;
 	}
-	bool isThing3() const
+	bool isInHouseCheckDisabled() const
 	{
 		bool result = false;
 		if (unk2AC->unk8 > 0.3f || isThing() || isThing2())
@@ -279,8 +281,18 @@ private:
 	bool isChangeToParallelCameraByMoveBG_() const;
 	bool isChangeToParallelCameraCByMoveBG_() const;
 	void execCameraModeChangeProc_(int);
+
+	// fabricated
+	bool shouldCheckInHouseNo(bool force_check) const
+	{
+		bool result = true;
+		if (!force_check && unk13C == unk124 && unk160 == unk148)
+			result = false;
+		return result;
+	}
+
 	void calcInHouseNoSub_();
-	void calcInHouseNo_(bool);
+	void calcInHouseNo_(bool force_check);
 	bool isNeedGroundCheck_();
 	bool isNeedRoofCheck_() const;
 	bool isNeedWallCheck_() const;
@@ -365,10 +377,10 @@ public:
 	/* 0xE8 */ TTargetCamera mTargetBeforeFixedMode;
 	/* 0x11C */ u32 unk11C;
 	/* 0x120 */ TMarioGamePad* unk120;
-	/* 0x124 */ JGeometry::TVec3<f32> unk124;
+	/* 0x124 */ JGeometry::TVec3<f32> unk124; // Origin
 	/* 0x130 */ JGeometry::TVec3<f32> unk130;
 	/* 0x13C */ JGeometry::TVec3<f32> unk13C;
-	/* 0x148 */ JGeometry::TVec3<f32> unk148;
+	/* 0x148 */ JGeometry::TVec3<f32> unk148; // Lookat
 	/* 0x154 */ JGeometry::TVec3<f32> unk154;
 	/* 0x160 */ JGeometry::TVec3<f32> unk160;
 	/* 0x16C */ Mtx44 unk16C;

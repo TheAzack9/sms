@@ -7,6 +7,7 @@
 #include <Camera/camerasave.hpp>
 #include <MarioUtil/MapUtil.hpp>
 #include <JSystem/JMath.hpp>
+#include <macros.h>
 
 void CPolarSubCamera::calcInHouseNoSub_()
 {
@@ -24,48 +25,49 @@ void CPolarSubCamera::calcInHouseNoSub_()
 	}
 }
 
-void CPolarSubCamera::calcInHouseNo_(bool param_1)
+void CPolarSubCamera::calcInHouseNo_(bool force_check)
 {
-	bool b = true;
-	if (!param_1 && unk13C == unk124 && unk160 == unk148)
-		b = false;
-
-	if (b) {
-		if (isThing3()) {
+	if (shouldCheckInHouseNo(force_check)) {
+		if (isInHouseCheckDisabled()) {
 			unk2CA = -1;
 			calcInHouseNoSub_();
 			return;
 		}
 
-		JGeometry::TVec3<f32> local_120[18];
-		S16Vec SStack_134[9];
+		JGeometry::TVec3<f32> sampleGrid[2][9];
+		JGeometry::TVec3<f32> probePos;
+		S16Vec nearPlaneAngles;
 
-		CLBCalcNearNinePos(local_120, SStack_134, unk124, unk148,
+		CLBCalcNearNinePos(sampleGrid[0], &nearPlaneAngles, unk124, unk148,
 		                   getFinalAngleZ(), mNear, mFovy, mAspect);
 
-		f32 fVar1 = unk2C4;
-		for (int i = 0; i < 9; ++i) {
-			local_120[9 + i].scaleAdd(fVar1, unk25C, local_120[i]);
+		f32 forwardOffset = unk2C4;
+		for (int point = 0; point < ARRAY_COUNT(sampleGrid[0]); ++point) {
+			for (int plane = 1; plane < ARRAY_COUNT(sampleGrid); ++plane) {
+				sampleGrid[plane][point].scaleAdd(forwardOffset, unk25C,
+				                                  sampleGrid[0][point]);
+			}
 		}
 
-		f32 tmp = unk2C0;
-		for (int i = 0; i < 9; ++i) {
-			for (int j = 0; j < 2; ++j) {
-				f32 fVar2 = 0.0f;
-				for (int k = 0; k < 2; ++k) {
-					JGeometry::TVec3<f32> local_12C(local_120[j * 9 + i].x,
-					                                local_120[j * 9 + i].y
-					                                    - fVar2 + -78.0f,
-					                                local_120[j * 9 + i].z);
-					const TBGCheckData* local_138;
-					gpMap->checkGroundIgnoreWaterSurface(local_12C, &local_138);
-					if (local_138 && local_138->isOob()) {
-						unk2CA = local_138->getData();
+		f32 heightStep = unk2C0;
+		for (int point = 0; point < ARRAY_COUNT(sampleGrid[0]); ++point) {
+			for (int plane = 0; plane < ARRAY_COUNT(sampleGrid); ++plane) {
+				f32 depthBelowSample = 0.0f;
+				for (int level = 0; level < 2; ++level) {
+					const TBGCheckData* ground;
+					const JGeometry::TVec3<f32>& sample
+					    = sampleGrid[plane][point];
+					probePos.x = sample.x;
+					probePos.y = -78.0f + (sample.y - depthBelowSample);
+					probePos.z = sample.z;
+					gpMap->checkGroundIgnoreWaterSurface(probePos, &ground);
+					if (ground && ground->isOob()) {
+						unk2CA = ground->getData();
 						calcInHouseNoSub_();
 						return;
 					}
 
-					fVar2 += tmp;
+					depthBelowSample += heightStep;
 				}
 			}
 		}
@@ -87,12 +89,12 @@ bool CPolarSubCamera::isNeedGroundCheck_()
 	} else if (mMode != CAMERA_MODE_SLIDER
 	           && (isNormalCameraSpecifyMode(mMode)
 	               || isTowerCameraSpecifyMode(mMode))) {
-		f32 a = mCurrentParams->mDistMin * JMASSin(mCurrentParams->mXAngleMin);
-		f32 b = mCurrentParams->mDistMax * JMASSin(mCurrentParams->mXAngleMax);
 		f32 distY = mPosition.y - mTarget.y;
-		if (a > b)
-			b = a;
-		if (distY > 1.25f * b) {
+		f32 nearY
+		    = mCurrentParams->mDistMin * JMASSin(mCurrentParams->mXAngleMin);
+		f32 farY
+		    = mCurrentParams->mDistMax * JMASSin(mCurrentParams->mXAngleMax);
+		if (distY > 1.25f * (nearY > farY ? nearY : farY)) {
 			result = false;
 			if (unk278 < 120)
 				unk278 = 120;
@@ -128,7 +130,7 @@ bool CPolarSubCamera::isNeedWallCheck_() const
 	return result;
 }
 
-static bool should_clip_fabricated(const TBGCheckData* data)
+static bool shouldClipFabricated(const TBGCheckData* data)
 {
 	bool result = false;
 
@@ -148,29 +150,31 @@ bool CPolarSubCamera::execWallCheck_(Vec* param_1)
 		                          mCurrentTarget.mPosition.z, radius, 4, 0);
 
 		if (gpMap->isTouchedWallsAndMoveXZ(&record)) {
-			int n = record.mResultWallsNum;
-			for (int i = 0; i < n; ++i) {
+			for (int i = 0, n = record.mResultWallsNum; i < n; ++i) {
 				TBGCheckData* wall = record.mResultWalls[i];
-				if (should_clip_fabricated(wall)) {
-					JGeometry::TVec3<f32> posArg = mCurrentTarget.mPosition;
-					JGeometry::TVec3<f32> posCam = posArg;
+				if (shouldClipFabricated(wall)) {
+					JGeometry::TVec3<f32> wallPos[2];
+					wallPos[1] = mCurrentTarget.mPosition;
+					wallPos[0] = wallPos[1];
 
-					f32 sd = posCam.dot(wall->getNormal())
-					         + wall->getPlaneDistance();
-					f32 absSd = sd >= 0.0f ? sd : -sd;
+					f32 sd
+					    = wall->mPlaneDistance + wallPos[0].dot(wall->mNormal);
+					f32 normalX = wall->mNormal.x;
+					f32 normalZ = wall->mNormal.z;
+					f32 absSd   = CLBAbs(sd);
 					if (absSd < radius) {
-						moved      = true;
-						f32 pushSd = (radius - sd)
-						             * mSaveEx->mSLWallRevisionRatio.get();
-						posCam.x += pushSd * wall->getNormal().x;
-						posCam.z += pushSd * wall->getNormal().z;
-						mCurrentTarget.mPosition.x = posCam.x;
-						mCurrentTarget.mPosition.z = posCam.z;
-						f32 pushArg                = radius - sd;
-						posArg.x += pushArg * wall->getNormal().x;
-						posArg.z += pushArg * wall->getNormal().z;
-						param_1->x = posArg.x;
-						param_1->z = posArg.z;
+						moved    = true;
+						f32 push = radius - sd;
+						f32 cameraPush
+						    = push * mSaveEx->mSLWallRevisionRatio.get();
+						wallPos[0].x += cameraPush * normalX;
+						wallPos[0].z += cameraPush * normalZ;
+						mCurrentTarget.mPosition.x = wallPos[0].x;
+						mCurrentTarget.mPosition.z = wallPos[0].z;
+						wallPos[1].x += push * wall->mNormal.x;
+						wallPos[1].z += push * wall->mNormal.z;
+						param_1->x = wallPos[1].x;
+						param_1->z = wallPos[1].z;
 					}
 				}
 			}
@@ -185,8 +189,9 @@ bool CPolarSubCamera::execRoofCheck_(Vec param_1)
 	bool skipCheck           = false;
 	const TBGCheckData* roof = nullptr;
 	f32 roofHeight           = 0.0f;
-	if (SMS_GetMonteVillageAreaInMario() == 0
-	    && gpCamera->mMode != CAMERA_MODE_MONTE_HANG) {
+
+	if (!SMS_GetMonteVillageAreaInMario()
+	    && !gpCamera->isMode(CAMERA_MODE_MONTE_HANG)) {
 		roofHeight = -512.5f;
 		skipCheck  = true;
 	} else {
@@ -196,10 +201,10 @@ bool CPolarSubCamera::execRoofCheck_(Vec param_1)
 		                              param_1.z, &roof);
 	}
 
-	if (skipCheck || should_clip_fabricated(roof)) {
-		roofHeight -= mSaveEx->mSLRoofHeight.get();
-		if (mCurrentTarget.mPosition.y > roofHeight) {
-			mCurrentTarget.mPosition.y = roofHeight;
+	if (skipCheck || shouldClipFabricated(roof)) {
+		f32 offsetRoofHeight = roofHeight - mSaveEx->mSLRoofHeight.get();
+		if (mCurrentTarget.mPosition.y > offsetRoofHeight) {
+			mCurrentTarget.mPosition.y = offsetRoofHeight;
 			moved                      = true;
 		}
 	}
@@ -208,22 +213,23 @@ bool CPolarSubCamera::execRoofCheck_(Vec param_1)
 
 bool CPolarSubCamera::execGroundCheck_(Vec param_1)
 {
-	bool moved    = false;
+	bool moved = false;
+	const TBGCheckData* ground;
 	f32 groundChg = mSaveEx->mGroundChangeY.get();
 	f32 groundOff = CLBLinearInbetween<f32>(
 	    mSaveEx->mSLGroundHeightNormal.get(),
 	    mSaveEx->mSLGroundHeightReadyGun.get(), unk2AC->unk8);
 
 	if (mMode == CAMERA_MODE_SLIDER) {
+		// Another max function?
 		groundChg = groundChg > 200.0f ? groundChg : 200.0f;
 		groundOff = groundOff > 400.0f ? groundOff : 400.0f;
 	}
 
-	const TBGCheckData* ground;
 	f32 groundY = gpMap->checkGroundIgnoreWaterSurface(
 	    param_1.x, mPreviousTarget.mPosition.y + groundChg, param_1.z, &ground);
 
-	if (should_clip_fabricated(ground)) {
+	if (shouldClipFabricated(ground)) {
 		if (mCurrentTarget.mPosition.y < groundY + groundOff) {
 			mCurrentTarget.mPosition.y = groundY + groundOff;
 			moved                      = true;
