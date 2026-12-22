@@ -160,7 +160,7 @@ public:
 	bool tryHitMario(THitActor* mario)
 	{
 		TBathWaterParams* params = unk8C;
-		f32 rr    = params->dropRadius.get() * params->hitScale.get();
+		f32 rr    = params->hitScale.get() * params->dropRadius.get();
 		f32 upper = mario->mDamageHeight + rr;
 		f32 radH  = rr + mario->mDamageRadius;
 		f32 radH2 = radH * radH;
@@ -252,14 +252,15 @@ public:
 			                        data.unk18.at(2, 1));
 			JGeometry::TVec3<f32> delta;
 			delta.sub(unk0, data.mPos);
-			f32 outerR = data.unk40 + radius;
-			f32 innerR = data.unk3C - radius;
-			f32 distSq = delta.squared();
-			f32 proj   = m.dot(delta);
+			f32 outerR   = data.unk40 + radius;
+			f32 innerR   = data.unk3C - radius;
+			f32 distSq   = delta.squared();
+			f32 proj     = m.dot(delta);
+			f32 innerRSq = innerR * innerR;
 
 			if (distSq <= outerR * outerR) {
 				if (proj < 0.0f) {
-					if (distSq >= innerR * innerR) {
+					if (distSq >= innerRSq) {
 						f32 dist = JGeometry::TUtil<f32>::sqrt(distSq);
 						f32 pen  = dist - innerR;
 						f32 inv  = -1.0f / dist;
@@ -299,7 +300,7 @@ public:
 				unk30.extend(grav1);
 			} else {
 				if (proj > 0.0f && proj < radius + data.unk48
-				    && distSq > innerR * innerR && distSq < outerR * outerR) {
+				    && distSq > innerRSq && distSq < outerR * outerR) {
 					JGeometry::TVec3<f32> point;
 					point.scale((radius + data.unk48) - proj, m);
 					unk18.extend(point);
@@ -445,8 +446,7 @@ public:
 			int lifeTime = bw->unk8C->lifeTime.get();
 			if (lifeTime > 0) {
 				for (TDrop* drop = bw->unk88; drop < end2; --end2, ++drop) {
-					drop->unk4C++;
-					if (drop->unk4C > lifeTime)
+					if (++drop->unk4C > lifeTime)
 						bw->eraseDrop(drop);
 				}
 			}
@@ -1817,8 +1817,7 @@ void TBathWaterManager::perform(u32 cue, JDrama::TGraphics* graphics)
 
 	if (cue & CUE_MOVE) {
 		unk30 = unk28[unk18->displaysMesh.get()];
-		unk1C += 1;
-		if (!(unk1C & 3)) {
+		if (!(++unk1C & 3)) {
 			for (int actor = 0; actor < 2; ++actor) {
 				TBathWater* bw           = unk20[actor];
 				const TBathtubData& data = unk24->getBathtubData();
