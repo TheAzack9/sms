@@ -515,22 +515,25 @@ static void drawCap(const JGeometry::TVec3<f32>& pos, f32 radius)
 namespace {
 void clearEFB_alpha(s16 x, s16 y, s16 wd, s16 ht, u8 alpha)
 {
-	Mtx44 m;
 	Mtx pmtx;
+	Mtx44 m;
+	f32 left, right, top, bottom;
+	f32 width, height;
 
 	if (wd <= 0)
 		wd = SMSGetGameRenderWidth();
 	if (ht <= 0)
 		ht = SMSGetGameRenderHeight();
 
-	f32 fx      = x;
-	f32 fwd     = wd;
-	f32 fy      = y;
-	f32 fht     = ht;
-	f32 fright  = fx + fwd;
-	f32 fbottom = fy + fht;
+	left  = x;
+	width = wd;
+	right = left + width;
 
-	C_MTXOrtho(m, fy, fbottom, fx, fright, 0.0f, 1.0f);
+	top    = y;
+	height = ht;
+	bottom = top + height;
+
+	C_MTXOrtho(m, top, bottom, left, right, 0.0f, 1.0f);
 	PSMTXIdentity(pmtx);
 	GXClearVtxDesc();
 	GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
@@ -554,7 +557,7 @@ void clearEFB_alpha(s16 x, s16 y, s16 wd, s16 ht, u8 alpha)
 	                GX_TRUE, GX_TEVPREV);
 	GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_OR, GX_ALWAYS, 0);
 	GXSetProjection(m, GX_ORTHOGRAPHIC);
-	GXSetViewport(fx, fy, fwd, fht, 0.0f, 1.0f);
+	GXSetViewport(left, top, width, height, 0.0f, 1.0f);
 	GXSetScissor(x, y, wd, ht);
 	GXSetBlendMode(GX_BM_NONE, GX_BL_ZERO, GX_BL_ZERO, GX_LO_NOOP);
 	GXSetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
@@ -589,20 +592,25 @@ static void draw_mist(u16 x, u16 y, u16 wd, u16 ht, void* buffer)
 	Mtx e_m;
 	Mtx44 m;
 	GXTexObj tex_obj;
+	f32 left, right, top, bottom;
+	f32 width, height;
+	f32 offset_x, offset_y;
 
 	GXColor tev_color = { 0x03, 0x03, 0x03, 0x00 };
 	u8 vFilter[7]     = { 0x15, 0x00, 0x00, 0x16, 0x00, 0x00, 0x15 };
 
-	f32 f_left   = x;
-	f32 f_wd     = wd;
-	f32 f_top    = y;
-	f32 f_ht     = ht;
-	f32 f_right  = f_left + f_wd;
-	f32 f_bottom = f_top + f_ht;
-	f32 offset_x = (4.0f / f_wd);
-	f32 offset_y = (2.0f / f_ht);
+	left  = x;
+	width = wd;
+	right = left + width;
 
-	C_MTXOrtho(m, f_top, f_bottom, f_left, f_right, 0.0f, 1.0f);
+	top    = y;
+	height = ht;
+	bottom = top + height;
+
+	offset_x = 4.0f / width;
+	offset_y = 2.0f / height;
+
+	C_MTXOrtho(m, top, bottom, left, right, 0.0f, 1.0f);
 	PSMTXIdentity(e_m);
 	GXSetTexCopySrc(x, y, wd, ht);
 	GXSetCopyFilter(GX_FALSE, 0, GX_TRUE, vFilter);
@@ -697,7 +705,7 @@ static void draw_mist(u16 x, u16 y, u16 wd, u16 ht, void* buffer)
 
 	GXSetTevColor(GX_TEVREG0, tev_color);
 	GXSetProjection(m, GX_ORTHOGRAPHIC);
-	GXSetViewport(f_left, f_top, f_wd, f_ht, 0.0, 1.0);
+	GXSetViewport(left, top, width, height, 0.0, 1.0);
 	GXSetScissor(x, y, wd, ht);
 
 	GXSetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
@@ -855,7 +863,7 @@ public:
 		GXSetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1,
 		                GX_TRUE, GX_TEVPREV);
 		GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_OR, GX_ALWAYS, 0);
-		GXSetZMode(GX_TRUE, GX_LEQUAL, GX_FALSE);
+		GXSetZMode(GX_TRUE, GX_LESS, GX_FALSE);
 		GXSetBlendMode(GX_BM_BLEND, GX_BL_ONE, GX_BL_ONE, GX_LO_NOOP);
 		GXSetColorUpdate(GX_FALSE);
 		GXSetAlphaUpdate(GX_TRUE);
@@ -999,9 +1007,8 @@ public:
 		    J3DMLF_UseUniqueMaterials | (4 << J3DMLF_TevStageNumShift));
 		unk8013C = new JUTTexture(
 		    (const ResTIMG*)JKRGetResource("/scene/map/map/water_ball.bti"));
-		JUTTexture* warpTex = new JUTTexture(
+		unk80140 = new JUTTexture(
 		    (const ResTIMG*)JKRGetResource("/scene/map/map/water_warp.bti"));
-		unk80140 = warpTex;
 		init_tobj_resource(&unk800B4,
 		                   JKRGetResource("/scene/map/map/ball.bti"));
 		init_tobj_resource(&unk800F4,
@@ -1114,7 +1121,7 @@ public:
 		GXSetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1,
 		                GX_TRUE, GX_TEVPREV);
 		GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_OR, GX_ALWAYS, 0);
-		GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+		GXSetZMode(GX_TRUE, GX_LESS, GX_TRUE);
 		GXSetBlendMode(GX_BM_NONE, GX_BL_ZERO, GX_BL_ZERO, GX_LO_NOOP);
 		GXSetColorUpdate(GX_FALSE);
 		GXSetAlphaUpdate(GX_FALSE);
@@ -1143,14 +1150,11 @@ public:
 				f32 rad             = p->dropRadius.get()
 				          * (t * p->modelScale.get()
 				             + (1.0f - t) * p->modelScale2.get());
-				f32 px = d->unk0.x;
-				f32 py = d->unk0.y
-				         + (p->modelScaleY.get() * p->dropRadius.get() - rad);
-				f32 pz = d->unk0.z;
-
+				JGeometry::TVec3<f32> pos = d->unk0;
+				pos.y += -rad + p->modelScaleY.get() * p->dropRadius.get();
 				TPosition3f local;
-				local.set(rad, 0.0f, 0.0f, px, 0.0f, rad, 0.0f, py, 0.0f, 0.0f,
-				          rad, pz);
+				local.set(rad, 0.0f, 0.0f, pos.x, 0.0f, rad, 0.0f, pos.y, 0.0f,
+				          0.0f, rad, pos.z);
 				TPosition3f mtx;
 				mtx.concat(unk80020, local);
 				GXLoadPosMtxImm(mtx, GX_PNMTX0);
@@ -1398,7 +1402,7 @@ public:
 		                               unk80134->kRegB.get(),
 		                               unk80134->kRegA.get(),
 		                           });
-		GXSetTevColor(GX_TEVREG1, (GXColor) {
+		GXSetTevColor(GX_TEVREG0, (GXColor) {
 		                              unk80134->regR.get(),
 		                              unk80134->regG.get(),
 		                              unk80134->regB.get(),
