@@ -164,20 +164,20 @@ public:
 	void throwMario(f32);
 
 	// fabricated
-	TBathWaterPreprocessor* getPreprocessor() { return &unk34; }
+	TBathWaterPreprocessor* getPreprocessor() { return &mPreprocessor; }
 
 	static const char* fileNames[];
 
 public:
-	/* 0x10 */ JMath::TRandomFast unk10;
-	/* 0x14 */ TBathWaterParams** unk14;
-	/* 0x18 */ TBathWaterGlobalParams* unk18;
-	/* 0x1C */ u8 unk1C;
-	/* 0x20 */ TBathWater** unk20;
-	/* 0x24 */ TBathtub* unk24;
-	/* 0x28 */ TBathWaterRenderer* unk28[2];
-	/* 0x30 */ TBathWaterRenderer* unk30;
-	/* 0x34 */ TBathWaterPreprocessor unk34;
+	/* 0x10 */ JMath::TRandomFast mRandom;
+	/* 0x14 */ TBathWaterParams** mWaterParams;
+	/* 0x18 */ TBathWaterGlobalParams* mGlobalParams;
+	/* 0x1C */ u8 mFrameCount;
+	/* 0x20 */ TBathWater** mWaters;
+	/* 0x24 */ TBathtub* mBathtub;
+	/* 0x28 */ TBathWaterRenderer* mRenderers[2];
+	/* 0x30 */ TBathWaterRenderer* mCurrentRenderer;
+	/* 0x34 */ TBathWaterPreprocessor mPreprocessor;
 };
 
 #endif
